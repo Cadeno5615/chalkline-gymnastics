@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Chalkline Gymnastics</title><meta name="claude:search" content="A 3D gymnastics career simulator game for phones, Chromebooks and computers. Choose Gymnast Career or Coach Career, customize a character, learn skills on floor, beam, vault and bars with timing and balance controls, compete at judged meets, and work from Level 1 to Level 10. Progress saves in the browser."><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Chalkline Gymnastics</title><meta name="claude:search" content="A 3D gymnastics career simulator game for phones, Chromebooks and computers. Choose Gymnast Career or Coach Career, customize a character, learn skills on floor, beam, vault and bars with timing and balance controls, compete at judged meets, and work from Level 1 to Level 10. Progress saves in the browser, with optional accounts."><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light;--ink:#1b1a2e;--mut:#5a5b74;--pap:#ffffff;--soft:#f0f2f9;--line:#d9dcea;--pink:#d81e5b;--blue:#2458d8;--gold:#ffc83d;--ok:#12805c;--hd:"Barlow Condensed","Arial Narrow",sans-serif;--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
@@ -37,6 +37,8 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:7px 4px;b
 @media(max-height:480px) and (orientation:landscape){.panel{left:auto;width:min(420px,52%);top:0;max-height:none!important;border-radius:18px 0 0 18px}#dock{height:62%}.tapb{width:110px;height:110px}#title h1{font-size:54px}.pickc button{min-height:84px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><canvas id="stage" aria-label="3D gymnastics gym"></canvas><div id="ui"><div id="title"><div><h1>Chalkline Gymnastics</h1><p class="sub">Setting up the equipment…</p></div></div></div>
+<script src="cloud-lib.js"></script>
+<script src="accounts-config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 /* ===== FIGURE: a jointed 3D gymnast or coach. Body faces +X, right side is +Z ===== */
@@ -563,7 +565,7 @@ function makeGirl(lead){const[f,l]=newName(),st={};for(const k in STAT)st[k]=3+(
 const $=s=>document.querySelector(s),UI=$('#ui'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),f3=n=>(Math.round(n*1000)/1000).toFixed(3),KEY='chalkline.v1';
 let DB={g:null,c:null,ach:{},snd:1,perfSpots:0,eyes:0},G=null,saveOK=true;
 try{const s=localStorage.getItem(KEY);if(s)DB={...DB,...JSON.parse(s)}}catch(e){saveOK=false}
-function save(){if(G)G.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(DB));saveOK=true}catch(e){saveOK=false}}
+function save(){if(G)G.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(DB));saveOK=true}catch(e){saveOK=false}acctDirty()}
 let AC=null;function tone(f,d=.12,t='sine',v=.09,w=0){if(!DB.snd)return;try{AC=AC||new(window.AudioContext||webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime+w;o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.0008,n+d);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+d)}catch(e){}}
 function cheerS(v=.06,d=1.4){if(!DB.snd||!AC)return;try{const n=AC.sampleRate*d|0,b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/n);const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();f.type='bandpass';f.frequency.value=1300;f.Q.value=.6;g.gain.value=v*3;s.buffer=b;s.connect(f);f.connect(g);g.connect(AC.destination);s.start()}catch(e){}}
 const fx={hit:()=>{tone(660,.12,'triangle');tone(990,.16,'triangle',.07,.05)},ok:()=>tone(520,.12,'triangle'),miss:()=>tone(170,.2,'sawtooth',.05),win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.28,'triangle',.09,i*.1)),land:()=>tone(90,.16,'sine',.2)};
@@ -638,11 +640,11 @@ function resetWorld(theme,arena,o){follow=null;clearConf();clearFigs();life=null
 function title(){G=null;const L=DB.g?DB.g.level:3;resetWorld(DB.g?themeFor(L):'rec',false,{name:' '});demo=addFig(normLook(DB.g?DB.g.look:{...rndLook({sleeve:'Long sleeve',c1:'#d81e5b',c2:'#ffffff',pat:'Side panels',spark:1}),hs:'High ponytail',scr:'#ffffff'}));life=new Life([0,1,2].map(()=>normLook(rndLook())),5,'f');tick.push(dt=>life.upd(dt));
   const show=['f_robhs','f_leap180','cartwheel','f_rotuck','f_bwo','f_blay','f_switch'];let i=0;const nx=()=>{if(!demo||demo!==hubTitle)return;playSkill(demo,show[i++%show.length],.85).done=()=>setTimeout(nx,300)};hubTitle=demo;nx();follow=demo;camEvent('f',1.02);snapCam=true;
   clearUI();const c=(k,n,t,d)=>{const s=DB[k];return`<button data-a="career:${k}">${s?'Continue as '+(k==='g'?'gymnast':'coach'):n}<span>${s?`${esc(k==='g'?pName(s):s.team.name)}, Level ${s.level}`:d}</span></button>`};
-  UI.innerHTML=`<div id="title"><div><h1>Chalkline Gymnastics</h1><p class="sub">Level 1 to Level 10. Your gym, your routine, your team.</p></div><div><div class="pickc">${c('g','Become a gymnast','', 'Learn every skill, compete, and climb to Level 10.')}${c('c','Become a coach','', 'Build a team of six and train them to first place.')}</div><div class="row foot" style="margin-top:12px">${btn('settings','Settings and saves')}${btn('achs','Achievements')}</div></div></div>`;dockH=innerHeight*.2}
+  UI.innerHTML=`<div id="title"><div><h1>Chalkline Gymnastics</h1><p class="sub">Level 1 to Level 10. Your gym, your routine, your team.</p></div><div><div class="pickc">${c('g','Become a gymnast','', 'Learn every skill, compete, and climb to Level 10.')}${c('c','Become a coach','', 'Build a team of six and train them to first place.')}</div><div class="row foot" style="margin-top:12px">${ACFG?btn('acct',AC_?'Account: '+esc(AC_.name):'Sign in or create account'):''}${btn('settings','Settings and saves')}${btn('achs','Achievements')}</div></div></div>`;dockH=innerHeight*.2;if(clash)setTimeout(()=>{if($('#title')&&!$('.sheet'))askClash()},0)}
 let hubTitle=null;
 ACT.home=()=>{save();closeSheet();title()};
 ACT.career=k=>{if(DB[k]){G=DB[k];k==='g'?hubG():hubC()}else k==='g'?startCreate('g'):startCreate('c')};
-ACT.settings=()=>sheet(`<h2>Settings and saves</h2><p>${saveOK?'Your careers save by themselves in this browser.':'This browser is blocking saves. Copy a backup code before you leave.'}</p><p class="mut sm">To move to another device, or keep a backup, copy the code and paste it there.</p><label for="svc">Backup code</label><textarea id="svc" spellcheck="false"></textarea><div class="btns">${btn('svcopy','Copy my backup','alt')}${btn('svload','Load this code')}</div><div class="btns">${btn('lessons','Tutorials','alt')}${btn('snd','Sound: '+(DB.snd?'on':'off'))}${DB.g?btn('wipe:g','Delete gymnast'):''}${DB.c?btn('wipe:c','Delete coach'):''}</div><div class="btns">${btn('close','Done','go')}</div>`);
+ACT.settings=()=>sheet(`<h2>Settings and saves</h2><p>${saveOK?(AC_?'Your careers save to your account and to this browser.':'Your careers save by themselves in this browser.'):'This browser is blocking saves. Copy a backup code before you leave.'}</p><p class="mut sm">To move to another device, or keep a backup, copy the code and paste it there.</p><label for="svc">Backup code</label><textarea id="svc" spellcheck="false"></textarea><div class="btns">${btn('svcopy','Copy my backup','alt')}${btn('svload','Load this code')}</div><div class="btns">${btn('lessons','Tutorials','alt')}${btn('snd','Sound: '+(DB.snd?'on':'off'))}${DB.g?btn('wipe:g','Delete gymnast'):''}${DB.c?btn('wipe:c','Delete coach'):''}</div><div class="btns">${btn('close','Done','go')}</div>`);
 ACT.snd=(_,b)=>{DB.snd=DB.snd?0:1;save();b.textContent='Sound: '+(DB.snd?'on':'off')};
 ACT.svcopy=(_,b)=>{const c=btoa(unescape(encodeURIComponent(JSON.stringify(DB)))),t=$('#svc');t.value=c;t.select();const ok=()=>b.textContent='Copied',no=()=>b.textContent='Select the code and copy it';try{navigator.clipboard.writeText(c).then(ok,no)}catch(e){no()}};
 ACT.svload=(_,b)=>{try{const d=JSON.parse(decodeURIComponent(escape(atob($('#svc').value.trim()))));if(!('g'in d)||!('c'in d)||!d.ach)throw 0;DB={...DB,...d};save();closeSheet();title();toast('Backup loaded')}catch(e){b.textContent='That code is not valid'}};
@@ -798,6 +800,99 @@ async function lesson(k,fig){const L=LES[k];undock();
 let lesMenu=0;ACT.lessons=()=>sheet(`<h2>Tutorials</h2><p>Practice any control as often as you like. Nothing here changes your scores.</p><div class="list">${Object.entries(LES).map(([k,l])=>btn('lesson:'+k,l.n+': '+l.t.toLowerCase(),'li')).join('')}</div><div class="btns">${btn('close','Close','go')}</div>`);
 ACT.lesson=async k=>{closeSheet();lesMenu=1;title();clearUI();await lesson(k,null);lesMenu=0;title();ACT.lessons()};
 
+/* ===== CLOUD SAVES WITHOUT A SERVER OF OUR OWN =====
+   Username + password make two secret keys on this device. The save is compressed, encrypted with one key, signed with the
+   other, and copied to several free public Nostr relays (kind 30078, "app data"). Relays only ever see scrambled text.
+   The password is never sent anywhere. cloud-lib.js supplies the signature maths. */
+const CLOUD=(()=>{const TE=new TextEncoder(),TD=new TextDecoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),unhex=h=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16));
+  const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const wait=ms=>new Promise(r=>window.setTimeout(r,ms));let RELAYS=(window.CHALK_ACCOUNTS||{}).relays||[];const pool={};
+  const ready=()=>!!(window.CHALK_SIG&&window.WebSocket&&window.crypto&&crypto.subtle&&RELAYS.length);
+  function relay(url){let r=pool[url];if(r&&r.ws.readyState<2)return r;const ws=new WebSocket(url);r=pool[url]={url,ws,subs:{},oks:{}};r.open=new Promise((y,n)=>{const t=window.setTimeout(()=>{n(0);try{ws.close()}catch(e){}},6000);ws.onopen=()=>{clearTimeout(t);y()};ws.onerror=()=>{clearTimeout(t);n(0)}});r.open.catch(()=>{});
+    const drop=()=>{for(const k in r.subs)r.subs[k](null,'gone');for(const k in r.oks)r.oks[k](false,'connection closed');r.subs={};r.oks={}};ws.onclose=drop;
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}if(m[0]==='EVENT'&&r.subs[m[1]])r.subs[m[1]](m[2]);else if(m[0]==='EOSE'&&r.subs[m[1]])r.subs[m[1]](null,'end');else if(m[0]==='CLOSED'&&r.subs[m[1]])r.subs[m[1]](null,'gone');else if(m[0]==='OK'&&r.oks[m[1]])r.oks[m[1]](m[2],m[3])};return r}
+  const cap=(p,ms,v)=>Promise.race([p,wait(ms).then(()=>v)]);
+  const idOf=async e=>hex(await crypto.subtle.digest('SHA-256',TE.encode(JSON.stringify([0,e.pubkey,e.created_at,e.kind,e.tags,e.content]))));
+  const good=async(e,pk,d)=>e&&e.pubkey===pk&&e.kind===30078&&Array.isArray(e.tags)&&e.tags.some(t=>t[0]==='d'&&t[1]===d)&&e.id===await idOf(e)&&CHALK_SIG.verify(e.sig,e.id,pk);
+  function ask(url,pk,d){return cap((async()=>{const r=relay(url);await r.open;const id=Math.random().toString(36).slice(2),evs=[];const how=await new Promise(y=>{r.subs[id]=(e,x)=>{if(e)evs.push(e);else{delete r.subs[id];y(x)}};r.ws.send(JSON.stringify(['REQ',id,{kinds:[30078],authors:[pk],'#d':[d],limit:1}]))});if(how==='gone')return{url,ok:false};try{r.ws.send(JSON.stringify(['CLOSE',id]))}catch(e){}let best=null;for(const e of evs)if(await good(e,pk,d)&&(!best||e.created_at>best.created_at))best=e;return{url,ok:true,ev:best}})().catch(()=>({url,ok:false})),7000,{url,ok:false})}
+  function put(url,ev){return cap((async()=>{const r=relay(url);await r.open;return await new Promise(y=>{r.oks[ev.id]=(ok,why)=>{delete r.oks[ev.id];y({url,ok:!!ok,why})};r.ws.send(JSON.stringify(['EVENT',ev]))})})().catch(()=>({url,ok:false,why:'no connection'})),7000,{url,ok:false,why:'no answer'})}
+  /* wait for everyone, but not long once three have answered well */
+  async function many(ps){const out=[];let n=0,go;const enough=new Promise(r=>go=r);ps.forEach(p=>p.then(x=>{out.push(x);if(x.ok&&++n===3)wait(1200).then(go)}));await Promise.race([Promise.all(ps),enough]);return out.slice()}
+  async function newest(pk,d){const a=await many(RELAYS.map(u=>ask(u,pk,d)));let ev=null;for(const x of a)if(x.ev&&(!ev||x.ev.created_at>ev.created_at))ev=x.ev;return{n:a.filter(x=>x.ok).length,ev,all:a}}
+  async function zip(u,un){const C=un?window.DecompressionStream:window.CompressionStream;if(!C)return null;return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new C('gzip'))).arrayBuffer())}
+  const aes=(k,u)=>crypto.subtle.importKey('raw',unhex(k),'AES-GCM',false,[u]);
+  async function seal(k,o){const raw=TE.encode(JSON.stringify(o)),z=await zip(raw),iv=crypto.getRandomValues(new Uint8Array(12)),body=z||raw,pl=new Uint8Array(body.length+1);pl[0]=z?1:0;pl.set(body,1);const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aes(k,'encrypt'),pl)),out=new Uint8Array(12+c.length);out.set(iv);out.set(c,12);return b64(out)}
+  async function unseal(k,s){const u=un64(s),p=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12)},await aes(k,'decrypt'),u.subarray(12)));let b=p.subarray(1);if(p[0]===1){b=await zip(b,1);if(!b)throw 0}return JSON.parse(TD.decode(b))}
+  const norm=u=>String(u||'').trim().toLowerCase(),codeN=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  async function keys(kind,user,secret){const k=await crypto.subtle.importKey('raw',TE.encode(secret.normalize('NFKC')),'PBKDF2',false,['deriveBits']);const h=hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:TE.encode(`chalkline-gymnastics/v1/${kind}/${norm(user)}`)},k,512));return split(h)}
+  const split=h=>({all:h,sk:h.slice(0,64),ek:h.slice(64),pk:CHALK_SIG.pub(h.slice(0,64))});
+  async function write(K,d,o,after=0){const e={pubkey:K.pk,created_at:Math.max(Math.floor(Date.now()/1000),after+1),kind:30078,tags:[['d',d]],content:await seal(K.ek,o)};e.id=await idOf(e);e.sig=CHALK_SIG.sign(e.id,K.sk);const a=await many(RELAYS.map(u=>put(u,e)));return{n:a.filter(x=>x.ok).length,ev:e,all:a}}
+  const SAVE='chalkline-save',REC='chalkline-recovery',MIN=()=>Math.min(2,RELAYS.length);
+  const newCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',o=[];while(o.length<16){const b=crypto.getRandomValues(new Uint8Array(1))[0];if(b<248)o.push(A[b%31])}return o.join('').replace(/(.{4})(?=.)/g,'$1-')};
+  const off={ok:false,err:'offline'};
+  async function read(K){const r=await newest(K.pk,SAVE);if(!r.n)return off;if(!r.ev)return r.n<MIN()?off:{ok:true,none:1};let b;try{b=await unseal(K.ek,r.ev.content)}catch(e){return{ok:false,err:'server'}}
+    /* top up any server that is missing the newest copy */for(const x of r.all)if(x.ok&&(!x.ev||x.ev.id!==r.ev.id))put(x.url,r.ev);return{ok:true,rev:r.ev.created_at,b}}
+  async function addCode(name,K){const code=newCode(),R=await keys('recovery',name,codeN(code));return(await write(R,REC,{name,k:K.all})).n>=MIN()?{code,R}:null}
+  const api={
+    async signup({username,password}){const K=await keys('save',username,password),o=await read(K);if(!o.ok)return o;if(!o.none&&!o.b.gone)return{ok:false,err:'taken'};const c=await addCode(username,K);if(!c)return off;const w=await write(K,SAVE,{name:username,data:{},rk:c.R.all},o.rev||0);if(w.n<MIN())return off;return{ok:true,username,token:K.all,recovery:c.code,rev:w.ev.created_at,data:{}}},
+    async login({username,password}){const K=await keys('save',username,password),o=await read(K);if(!o.ok)return o;if(o.none||o.b.gone)return{ok:false,err:'login'};return{ok:true,username:o.b.name,token:K.all,rev:o.rev,data:o.b.data}},
+    async load({token,rev}){const o=await read(split(token));if(!o.ok)return o;if(o.none||o.rev<rev)return{ok:true,rev,missing:1};if(o.b.gone)return{ok:false,err:'session'};return{ok:true,rev:o.rev,data:o.b.data}},
+    async save({token,data,base_rev,name}){const K=split(token),o=await read(K);if(!o.ok)return o;if(!o.none){if(o.b.gone)return{ok:false,err:'session'};if(o.rev>base_rev)return{ok:false,err:'conflict',rev:o.rev,data:o.b.data}}
+      const w=await write(K,SAVE,{name:o.none?name:o.b.name,data,rk:o.none?undefined:o.b.rk},Math.max(base_rev||0,o.rev||0));return w.n>=MIN()?{ok:true,rev:w.ev.created_at,n:w.n}:off},
+    async reset({username,recovery,new_password}){const R=await keys('recovery',username,codeN(recovery)),r=await newest(R.pk,REC);if(!r.n||!r.ev&&r.n<MIN())return off;if(!r.ev)return{ok:false,err:'recovery'};let v;try{v=await unseal(R.ek,r.ev.content)}catch(e){return{ok:false,err:'recovery'}}if(!v.k)return{ok:false,err:'recovery'};
+      const old=split(v.k),o=await read(old);if(!o.ok)return o;if(o.none||o.b.gone)return{ok:false,err:'recovery'};const K=await keys('save',v.name,new_password);if(K.pk===old.pk)return{ok:false,err:'same'};const n=await read(K);if(!n.ok)return n;if(!n.none&&!n.b.gone)return{ok:false,err:'same'};
+      const c=await addCode(v.name,K);if(!c)return off;const w=await write(K,SAVE,{name:v.name,data:o.b.data,rk:c.R.all},n.rev||0);if(w.n<MIN())return off;await write(old,SAVE,{gone:1},o.rev);await write(R,REC,{gone:1},r.ev.created_at);return{ok:true,username:v.name,token:K.all,recovery:c.code,rev:w.ev.created_at,data:o.b.data}},
+    async logout(){return{ok:true}},
+    async delete({token,password,name}){const K=await keys('save',name,password);if(K.all!==token)return{ok:false,err:'login'};const o=await read(K);if(!o.ok)return o;const w=await write(K,SAVE,{gone:1},o.rev||0);if(w.n<MIN())return off;if(o.b&&o.b.rk){const R=split(o.b.rk);await write(R,REC,{gone:1},o.rev||0)}return{ok:true}}};
+  return{ready,api,relays:()=>RELAYS,
+    /* used by cloud-check.html: writes and reads back a random throwaway save */
+    async check(list,size=9000){RELAYS=list;const h=hex(crypto.getRandomValues(new Uint8Array(64))),K=split(h),o={t:hex(crypto.getRandomValues(new Uint8Array(size/2)))};const e={pubkey:K.pk,created_at:Math.floor(Date.now()/1000),kind:30078,tags:[['d','chalkline-check']],content:await seal(K.ek,o)};e.id=await idOf(e);e.sig=CHALK_SIG.sign(e.id,K.sk);
+      return Promise.all(list.map(async u=>{const w=await put(u,e);await wait(1500);const g=await ask(u,K.pk,'chalkline-check');let same=false;try{same=!!g.ev&&(await unseal(K.ek,g.ev.content)).t===o.t}catch(x){}return{url:u,wrote:w.ok,why:w.why||'',read:same}}))}}})();
+
+/* ===== ACCOUNTS: sign-in screens and syncing. Storage is in cloud.js ===== */
+const AKEY='chalkline.acct',ACFG=CLOUD.ready();
+let AC_=null,acSt='',acTimer=0,acBusy=null,acHold=0;try{if(ACFG)AC_=JSON.parse(localStorage.getItem(AKEY))}catch(e){}
+const acStore=()=>{try{AC_?localStorage.setItem(AKEY,JSON.stringify(AC_)):localStorage.removeItem(AKEY)}catch(e){}};
+async function rpc(fn,args){try{return await CLOUD.api[fn](args)}catch(e){console.warn(e);return{ok:false,err:'server'}}}
+const AERR={name:'Usernames are 3 to 16 letters, numbers or underscores.',password:'Use a password with 10 or more characters. Three random words work well.',taken:'You already have an account with that username and password. Tap Sign in.',login:'No account found with that username and password. Check both for typos.',recovery:'That username and recovery code do not match.',same:'Pick a password you have not used for this account.',offline:'Could not reach the cloud. Check your internet and try again. Some school networks block it.',server:'The cloud had a problem. Try again in a minute.',session:'You were signed out. Sign in again.',size:'This save is too big to store online.'};
+const hasC=d=>!!(d&&(d.g||d.c)),sameD=(a,b)=>JSON.stringify([a&&a.g,a&&a.c])===JSON.stringify([b&&b.g,b&&b.c]);
+const lab=d=>{const a=[];if(d&&d.g)a.push(`${esc(d.g.nick||d.g.first)}, gymnast, Level ${+d.g.level||1}`);if(d&&d.c)a.push(`${esc(d.c.team&&d.c.team.name||'Team')}, coach, Level ${+d.c.level||1}`);return a.join('<br>')||'No careers yet'};
+function useData(d){DB={g:null,c:null,ach:{},snd:1,perfSpots:0,eyes:0,...d};acHold=1;save();acHold=0}
+/* called by save() every time the game saves */
+function acctDirty(){if(!AC_||acHold)return;AC_.dirty=1;acStore();clearTimeout(acTimer);acTimer=setTimeout(acctPush,20000)}
+function acctPush(){if(acBusy)return acBusy;return acBusy=(async()=>{while(AC_&&AC_.dirty){const me=AC_;me.dirty=0;acSt='Saving';const r=await rpc('save',{token:me.token,data:DB,base_rev:me.rev,name:me.name});if(AC_!==me)return false;
+    if(r.ok){me.rev=r.rev;acStore();acSt='Saved to your account';continue}me.dirty=1;acStore();
+    if(r.err==='session'){acEnd();toast('You were signed out. Your careers are still on this device.');return false}
+    if(r.err==='conflict'){acSt='Needs a choice';acClash(r);return false}
+    acSt=r.err==='offline'?'Offline. Saved on this device, will sync later.':AERR[r.err]||AERR.server;return false}return true})().finally(()=>acBusy=null)}
+const acEnd=()=>{AC_=null;acSt='';acStore()};
+/* another device saved newer progress: only ask when it is safe to swap */
+let clash=null;function acClash(r){if(sameD(r.data,DB)){AC_.rev=r.rev;AC_.dirty=0;acStore();return}clash=r;if($('#title'))askClash()}
+function askClash(first){if(!clash)return;sheet(`<h2>${first?'You have two sets of careers':'You played on another device'}</h2><p>Choose which careers to keep. The other set will be replaced.</p><div class="req"><div><b>In your account</b>${lab(clash.data)}</div><div><b>On this device</b>${lab(DB)}</div></div><div class="btns">${btn('acuse:cloud','Keep account careers','go')}${btn('acuse:here','Keep this device','alt')}</div>`)}
+ACT.acuse=async k=>{const c=clash;if(!c||!AC_)return closeSheet();clash=null;AC_.rev=c.rev;if(k==='cloud'){useData(c.data);AC_.dirty=0;acSt='Saved to your account'}else AC_.dirty=1;acStore();closeSheet();title();if(k==='here')await acctPush();toast(k==='cloud'?'Account careers loaded':'This device is now saved to your account')};
+async function acIn(r){AC_={name:r.username,token:r.token,rev:r.rev,dirty:0};acStore();acSt='Saved to your account';const cl=hasC(r.data),me=hasC(DB);
+  if(cl&&me&&!sameD(r.data,DB)){clash=r;askClash(1);return}if(cl)useData(r.data);else{AC_.dirty=1;acStore();acctPush()}closeSheet();title();toast(`Signed in as ${r.username}`)}
+const fld=(id,l,t,ac,x='')=>`<label for="${id}">${l}</label><input id="${id}" type="${t}" autocomplete="${ac}" autocapitalize="none" autocorrect="off" spellcheck="false" ${x} required>`;
+function acForm(k,msg=''){const N={up:'Create account',in:'Sign in',re:'New password'};const s=sheet(`<h2>${N[k]}</h2>${k==='re'?'':`<div class="tabs"><button aria-selected="${k==='up'}" data-a="acf:up">Create account</button><button aria-selected="${k==='in'}" data-a="acf:in">Sign in</button></div>`}<form id="acform"><p>${k==='up'?'Play your careers on any device. Do not use your real name, or a password from another site.':k==='in'?'Your careers load from your account.':'Enter the recovery code you got when you made your account.'}</p>${fld('ac-u','Username','text','username','maxlength="16"')}${k==='re'?fld('ac-r','Recovery code','text','off','maxlength="20"'):''}${fld('ac-p',k==='in'?'Password':'Password, at least 10 characters','password',k==='in'?'current-password':'new-password','maxlength="72"')}<p id="acmsg" role="alert" style="color:var(--pink);font-weight:600">${msg}</p><div class="btns"><button type="button" data-a="close">Cancel</button><button class="go" id="acgo" type="submit">${k==='re'?'Save new password':N[k]}</button></div>${k==='in'?`<div class="btns">${btn('acf:re','Forgot password','ghost','type="button"')}</div>`:k==='re'?`<div class="btns">${btn('acf:in','Back to sign in','ghost','type="button"')}</div>`:''}</form>`);
+  $('#ac-u').focus();$('#acform').onsubmit=async e=>{e.preventDefault();const b=$('#acgo'),u=$('#ac-u').value.trim(),p=$('#ac-p').value,bad=t=>{if(!s.isConnected)return;$('#acmsg').textContent=t;b.disabled=false;b.textContent=k==='re'?'Save new password':N[k]};
+    if(!/^[A-Za-z0-9_]{3,16}$/.test(u))return bad(AERR.name);if(k!=='in'&&p.length<10)return bad(AERR.password);b.disabled=true;b.textContent='Working\u2026';$('#acmsg').textContent='';
+    const r=await(k==='up'?rpc('signup',{username:u,password:p}):k==='in'?rpc('login',{username:u,password:p}):rpc('reset',{username:u,recovery:$('#ac-r').value,new_password:p}));
+    if(!r.ok)return bad(AERR[r.err]||AERR.server);if(!r.recovery)return acIn(r);acNew=r;recCard()}}
+let acNew=null;ACT.acf=k=>acForm(k);
+/* shown once: the only way back in if the password is lost */
+function recCard(){const r=acNew;sheet(`<h2>Save your recovery code</h2><p>This is the only way back in if you forget your password. It is shown once. Nobody can reset it for you, not even the game\u2019s owner. Take a screenshot or write it down, and do not share it.</p><p class="num" id="accode" style="font-size:clamp(20px,6.6vw,30px);text-align:center;white-space:nowrap;user-select:all;-webkit-user-select:all">${esc(r.recovery)}</p><div class="btns">${btn('accopy','Copy code')}${btn('acsaved','I saved it','go')}</div>`)}
+ACT.accopy=(_,b)=>{const no=()=>b.textContent='Press and hold the code to copy';try{navigator.clipboard.writeText(acNew.recovery).then(()=>b.textContent='Copied',no)}catch(e){no()}};
+ACT.acsaved=()=>{const r=acNew;acNew=null;closeSheet();if(r)acIn(r)};
+ACT.acct=()=>{if(!AC_)return acForm(hasC(DB)?'up':'in');if(clash)return askClash();sheet(`<h2>${esc(AC_.name)}</h2><p id="acst">${esc(acSt||'Signed in')}</p><p class="mut">${lab(DB)}</p><div class="btns">${btn('acsync','Save now','alt')}${btn('acout','Sign out')}</div><div class="btns">${btn('acdel','Delete account')}${btn('close','Done','go')}</div>`)};
+ACT.acsync=async()=>{const t=$('#acst');t.textContent='Saving';AC_.dirty=1;await acctPush();if(!AC_)return ACT.acct();if(t.isConnected)t.textContent=acSt};
+ACT.acout=async(f,b)=>{b.disabled=true;if(AC_.dirty&&f!=='force'){await acctPush();if(clash)return;if(AC_&&AC_.dirty){sheet(`<h2>Not saved online yet</h2><p>${esc(acSt)} If you sign out now, your newest progress will be lost.</p><div class="btns">${btn('acct','Stay signed in','go')}${btn('acout:force','Sign out anyway')}</div>`);return}}
+  if(AC_)rpc('logout',{});acEnd();useData({snd:DB.snd});closeSheet();title();toast('Signed out. Your careers are safe in your account.'.replace(/^(.*?\.).*/,f==='force'?'$1':'$&'))};
+ACT.acdel=()=>{sheet(`<h2>Delete account</h2><p>This permanently deletes <b>${esc(AC_.name)}</b> and its online save. It cannot be undone. The careers on this device stay here.</p><form id="acform">${fld('ac-p','Type your password to confirm','password','current-password','maxlength="72"')}<p id="acmsg" role="alert" style="color:var(--pink);font-weight:600"></p><div class="btns">${btn('acct','Keep my account','go','type="button"')}<button id="acgo" type="submit">Delete forever</button></div></form>`);$('#acform').onsubmit=async e=>{e.preventDefault();$('#acgo').disabled=true;const r=await rpc('delete',{token:AC_.token,name:AC_.name,password:$('#ac-p').value});if(!r.ok){$('#acmsg').textContent=r.err==='login'?'That password is not right.':AERR[r.err]||AERR.server;$('#acgo').disabled=false;return}acEnd();closeSheet();title();toast('Account deleted')}};
+async function acctBoot(){if(!AC_)return;const me=AC_,r=await rpc('load',{token:me.token,rev:me.rev});if(AC_!==me)return;if(!r.ok){if(r.err==='session'){acEnd();if($('#title'))title();toast('You were signed out. Your careers are still on this device.')}else acSt=AERR[r.err]||AERR.server;return}
+  if(r.missing)me.dirty=1;if(r.rev===me.rev){acSt='Saved to your account';if(me.dirty)acctPush();return}if(me.dirty||!$('#title')){me.dirty=1;acStore();acClash(r);return}me.rev=r.rev;acStore();useData(r.data);title();acSt='Saved to your account'}
+addEventListener('online',()=>{if(AC_&&AC_.dirty)acctPush()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&AC_&&AC_.dirty&&!acBusy){clearTimeout(acTimer);acctPush()}else if(!document.hidden&&AC_&&!AC_.dirty&&$('#title')&&!$('.sheet'))acctBoot()});
+
 /* ===== COACH CAREER ===== */
 let star=null,CAND=[],SEL=[],girlF={},tabC='Practice',W=null;
 const cap=s=>s[0].toUpperCase()+s.slice(1),girlLook=g=>normLook({...g.look,leo:G.team.leo,shorts:'Match'}),gsay=(g,k)=>say(g.first,pick(GP[g.pers][k])),nxt=(g,ev)=>lvSkills(G.level,ev).filter(s=>mast(g,s.id)<100).sort((a,b)=>mast(g,b.id)-mast(g,a.id));
@@ -899,7 +994,7 @@ ACT.tdone=()=>{W=null;tabC='Practice';hubC()};
 /* ===== START ===== */
 (async()=>{try{await Promise.race([Promise.all([document.fonts.load('800 40px "Barlow Condensed"'),document.fonts.load('600 16px Barlow')]),sleep(2500)])}catch(e){}
   try{init3D()}catch(e){UI.innerHTML='<div class="panel"><h2>This browser cannot show 3D</h2><p>Turn on hardware acceleration or WebGL, or open the game in an up-to-date Chrome or Safari.</p></div>';return}
-  title();requestAnimationFrame(loop)})();
-addEventListener('pagehide',()=>{if(G)save()});
+  title();requestAnimationFrame(loop);acctBoot()})();
+addEventListener('pagehide',()=>{if(G&&!AC_)save()});
 
 </script></body></html>
