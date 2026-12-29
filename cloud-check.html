@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Cloud save check</title><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><style>body{font:16px/1.5 system-ui;margin:20px;max-width:700px}li{margin:6px 0;overflow-wrap:anywhere}</style></head><body><h1>Cloud save check</h1><p id="s">Testing each storage server with a throwaway save…</p><ul id="l"></ul>
+<script src="cloud-lib.js"></script><script src="accounts-config.js"></script><script>
+/* ===== CLOUD SAVES WITHOUT A SERVER OF OUR OWN =====
+   Username + password make two secret keys on this device. The save is compressed, encrypted with one key, signed with the
+   other, and copied to several free public Nostr relays (kind 30078, "app data"). Relays only ever see scrambled text.
+   The password is never sent anywhere. cloud-lib.js supplies the signature maths. */
+const CLOUD=(()=>{const TE=new TextEncoder(),TD=new TextDecoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),unhex=h=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16));
+  const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const wait=ms=>new Promise(r=>window.setTimeout(r,ms));let RELAYS=(window.CHALK_ACCOUNTS||{}).relays||[];const pool={};
+  const ready=()=>!!(window.CHALK_SIG&&window.WebSocket&&window.crypto&&crypto.subtle&&RELAYS.length);
+  function relay(url){let r=pool[url];if(r&&r.ws.readyState<2)return r;const ws=new WebSocket(url);r=pool[url]={url,ws,subs:{},oks:{}};r.open=new Promise((y,n)=>{const t=window.setTimeout(()=>{n(0);try{ws.close()}catch(e){}},6000);ws.onopen=()=>{clearTimeout(t);y()};ws.onerror=()=>{clearTimeout(t);n(0)}});r.open.catch(()=>{});
+    const drop=()=>{for(const k in r.subs)r.subs[k](null,'gone');for(const k in r.oks)r.oks[k](false,'connection closed');r.subs={};r.oks={}};ws.onclose=drop;
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}if(m[0]==='EVENT'&&r.subs[m[1]])r.subs[m[1]](m[2]);else if(m[0]==='EOSE'&&r.subs[m[1]])r.subs[m[1]](null,'end');else if(m[0]==='CLOSED'&&r.subs[m[1]])r.subs[m[1]](null,'gone');else if(m[0]==='OK'&&r.oks[m[1]])r.oks[m[1]](m[2],m[3])};return r}
+  const cap=(p,ms,v)=>Promise.race([p,wait(ms).then(()=>v)]);
+  const idOf=async e=>hex(await crypto.subtle.digest('SHA-256',TE.encode(JSON.stringify([0,e.pubkey,e.created_at,e.kind,e.tags,e.content]))));
+  const good=async(e,pk,d)=>e&&e.pubkey===pk&&e.kind===30078&&Array.isArray(e.tags)&&e.tags.some(t=>t[0]==='d'&&t[1]===d)&&e.id===await idOf(e)&&CHALK_SIG.verify(e.sig,e.id,pk);
+  function ask(url,pk,d){return cap((async()=>{const r=relay(url);await r.open;const id=Math.random().toString(36).slice(2),evs=[];const how=await new Promise(y=>{r.subs[id]=(e,x)=>{if(e)evs.push(e);else{delete r.subs[id];y(x)}};r.ws.send(JSON.stringify(['REQ',id,{kinds:[30078],authors:[pk],'#d':[d],limit:1}]))});if(how==='gone')return{url,ok:false};try{r.ws.send(JSON.stringify(['CLOSE',id]))}catch(e){}let best=null;for(const e of evs)if(await good(e,pk,d)&&(!best||e.created_at>best.created_at))best=e;return{url,ok:true,ev:best}})().catch(()=>({url,ok:false})),7000,{url,ok:false})}
+  function put(url,ev){return cap((async()=>{const r=relay(url);await r.open;return await new Promise(y=>{r.oks[ev.id]=(ok,why)=>{delete r.oks[ev.id];y({url,ok:!!ok,why})};r.ws.send(JSON.stringify(['EVENT',ev]))})})().catch(()=>({url,ok:false,why:'no connection'})),7000,{url,ok:false,why:'no answer'})}
+  /* wait for everyone, but not long once three have answered well */
+  async function many(ps){const out=[];let n=0,go;const enough=new Promise(r=>go=r);ps.forEach(p=>p.then(x=>{out.push(x);if(x.ok&&++n===3)wait(1200).then(go)}));await Promise.race([Promise.all(ps),enough]);return out.slice()}
+  async function newest(pk,d){const a=await many(RELAYS.map(u=>ask(u,pk,d)));let ev=null;for(const x of a)if(x.ev&&(!ev||x.ev.created_at>ev.created_at))ev=x.ev;return{n:a.filter(x=>x.ok).length,ev,all:a}}
+  async function zip(u,un){const C=un?window.DecompressionStream:window.CompressionStream;if(!C)return null;return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new C('gzip'))).arrayBuffer())}
+  const aes=(k,u)=>crypto.subtle.importKey('raw',unhex(k),'AES-GCM',false,[u]);
+  async function seal(k,o){const raw=TE.encode(JSON.stringify(o)),z=await zip(raw),iv=crypto.getRandomValues(new Uint8Array(12)),body=z||raw,pl=new Uint8Array(body.length+1);pl[0]=z?1:0;pl.set(body,1);const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aes(k,'encrypt'),pl)),out=new Uint8Array(12+c.length);out.set(iv);out.set(c,12);return b64(out)}
+  async function unseal(k,s){const u=un64(s),p=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12)},await aes(k,'decrypt'),u.subarray(12)));let b=p.subarray(1);if(p[0]===1){b=await zip(b,1);if(!b)throw 0}return JSON.parse(TD.decode(b))}
+  const norm=u=>String(u||'').trim().toLowerCase(),codeN=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  async function keys(kind,user,secret){const k=await crypto.subtle.importKey('raw',TE.encode(secret.normalize('NFKC')),'PBKDF2',false,['deriveBits']);const h=hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:TE.encode(`chalkline-gymnastics/v1/${kind}/${norm(user)}`)},k,512));return split(h)}
+  const split=h=>({all:h,sk:h.slice(0,64),ek:h.slice(64),pk:CHALK_SIG.pub(h.slice(0,64))});
+  async function write(K,d,o,after=0){const e={pubkey:K.pk,created_at:Math.max(Math.floor(Date.now()/1000),after+1),kind:30078,tags:[['d',d]],content:await seal(K.ek,o)};e.id=await idOf(e);e.sig=CHALK_SIG.sign(e.id,K.sk);const a=await many(RELAYS.map(u=>put(u,e)));return{n:a.filter(x=>x.ok).length,ev:e,all:a}}
+  const SAVE='chalkline-save',REC='chalkline-recovery',MIN=()=>Math.min(2,RELAYS.length);
+  const newCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',o=[];while(o.length<16){const b=crypto.getRandomValues(new Uint8Array(1))[0];if(b<248)o.push(A[b%31])}return o.join('').replace(/(.{4})(?=.)/g,'$1-')};
+  const off={ok:false,err:'offline'};
+  async function read(K){const r=await newest(K.pk,SAVE);if(!r.n)return off;if(!r.ev)return r.n<MIN()?off:{ok:true,none:1};let b;try{b=await unseal(K.ek,r.ev.content)}catch(e){return{ok:false,err:'server'}}
+    /* top up any server that is missing the newest copy */for(const x of r.all)if(x.ok&&(!x.ev||x.ev.id!==r.ev.id))put(x.url,r.ev);return{ok:true,rev:r.ev.created_at,b}}
+  async function addCode(name,K){const code=newCode(),R=await keys('recovery',name,codeN(code));return(await write(R,REC,{name,k:K.all})).n>=MIN()?{code,R}:null}
+  const api={
+    async signup({username,password}){const K=await keys('save',username,password),o=await read(K);if(!o.ok)return o;if(!o.none&&!o.b.gone)return{ok:false,err:'taken'};const c=await addCode(username,K);if(!c)return off;const w=await write(K,SAVE,{name:username,data:{},rk:c.R.all},o.rev||0);if(w.n<MIN())return off;return{ok:true,username,token:K.all,recovery:c.code,rev:w.ev.created_at,data:{}}},
+    async login({username,password}){const K=await keys('save',username,password),o=await read(K);if(!o.ok)return o;if(o.none||o.b.gone)return{ok:false,err:'login'};return{ok:true,username:o.b.name,token:K.all,rev:o.rev,data:o.b.data}},
+    async load({token,rev}){const o=await read(split(token));if(!o.ok)return o;if(o.none||o.rev<rev)return{ok:true,rev,missing:1};if(o.b.gone)return{ok:false,err:'session'};return{ok:true,rev:o.rev,data:o.b.data}},
+    async save({token,data,base_rev,name}){const K=split(token),o=await read(K);if(!o.ok)return o;if(!o.none){if(o.b.gone)return{ok:false,err:'session'};if(o.rev>base_rev)return{ok:false,err:'conflict',rev:o.rev,data:o.b.data}}
+      const w=await write(K,SAVE,{name:o.none?name:o.b.name,data,rk:o.none?undefined:o.b.rk},Math.max(base_rev||0,o.rev||0));return w.n>=MIN()?{ok:true,rev:w.ev.created_at,n:w.n}:off},
+    async reset({username,recovery,new_password}){const R=await keys('recovery',username,codeN(recovery)),r=await newest(R.pk,REC);if(!r.n||!r.ev&&r.n<MIN())return off;if(!r.ev)return{ok:false,err:'recovery'};let v;try{v=await unseal(R.ek,r.ev.content)}catch(e){return{ok:false,err:'recovery'}}if(!v.k)return{ok:false,err:'recovery'};
+      const old=split(v.k),o=await read(old);if(!o.ok)return o;if(o.none||o.b.gone)return{ok:false,err:'recovery'};const K=await keys('save',v.name,new_password);if(K.pk===old.pk)return{ok:false,err:'same'};const n=await read(K);if(!n.ok)return n;if(!n.none&&!n.b.gone)return{ok:false,err:'same'};
+      const c=await addCode(v.name,K);if(!c)return off;const w=await write(K,SAVE,{name:v.name,data:o.b.data,rk:c.R.all},n.rev||0);if(w.n<MIN())return off;await write(old,SAVE,{gone:1},o.rev);await write(R,REC,{gone:1},r.ev.created_at);return{ok:true,username:v.name,token:K.all,recovery:c.code,rev:w.ev.created_at,data:o.b.data}},
+    async logout(){return{ok:true}},
+    async delete({token,password,name}){const K=await keys('save',name,password);if(K.all!==token)return{ok:false,err:'login'};const o=await read(K);if(!o.ok)return o;const w=await write(K,SAVE,{gone:1},o.rev||0);if(w.n<MIN())return off;if(o.b&&o.b.rk){const R=split(o.b.rk);await write(R,REC,{gone:1},o.rev||0)}return{ok:true}}};
+  return{ready,api,relays:()=>RELAYS,
+    /* used by cloud-check.html: writes and reads back a random throwaway save */
+    async check(list,size=9000){RELAYS=list;const h=hex(crypto.getRandomValues(new Uint8Array(64))),K=split(h),o={t:hex(crypto.getRandomValues(new Uint8Array(size/2)))};const e={pubkey:K.pk,created_at:Math.floor(Date.now()/1000),kind:30078,tags:[['d','chalkline-check']],content:await seal(K.ek,o)};e.id=await idOf(e);e.sig=CHALK_SIG.sign(e.id,K.sk);
+      return Promise.all(list.map(async u=>{const w=await put(u,e);await wait(1500);const g=await ask(u,K.pk,'chalkline-check');let same=false;try{same=!!g.ev&&(await unseal(K.ek,g.ev.content)).t===o.t}catch(x){}return{url:u,wrote:w.ok,why:w.why||'',read:same}}))}}})();
+
+CLOUD.check(CLOUD.relays()).then(a=>{const n=a.filter(x=>x.wrote&&x.read).length;document.getElementById('s').textContent=`Finished: ${n} of ${a.length} servers work.`;for(const x of a){const li=document.createElement('li');li.textContent=`${x.url}: ${x.wrote&&x.read?'works':'does not work'} (saved ${x.wrote}, read back ${x.read}) ${x.why}`;document.getElementById('l').append(li)}}).catch(e=>document.getElementById('s').textContent='Failed: '+e)
+</script></body></html>
